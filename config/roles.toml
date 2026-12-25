@@ -1,0 +1,58 @@
+# Роль -> теги Scryfall. Дочерние теги подтягиваются автоматически.
+# include: теги, дающие роль. exclude: ветки, которые нужно вырезать из include.
+# rule = "always"   правило по тексту работает для каждой карты
+# rule = "fallback" правило работает, только если теги не дали карте ни одной роли
+#
+# Все имена проверены на настоящем файле тегов от 25 декабря 2026 года.
+# Неизвестные имена попадут в отчёт, это не ошибка.
+
+[mana_creature]
+include = ["mana-dork"]
+rule = "always"
+
+[mana_rock]
+include = ["mana-rock"]
+rule = "always"
+
+[ramp]
+include = ["ramp"]
+exclude = ["mana-dork", "mana-rock"]
+rule = "fallback"
+
+[tutor]
+include = ["tutor"]
+# tutor-to описывает, куда идёт карта, и включает поиск земель. Поэтому вырезан.
+exclude = ["tutor-land", "tutor-seek", "tutor-to"]
+rule = "always"
+
+[selection]
+include = ["scry", "scry-like", "surveil", "impulse"]
+rule = "always"
+
+[draw]
+include = ["draw"]
+rule = "fallback"
+
+[removal]
+include = ["removal"]
+rule = "fallback"
+
+[counterspell]
+include = ["counterspell"]
+rule = "fallback"
+
+[protection]
+include = ["protects-creature", "gives-hexproof", "gives-indestructible"]
+rule = "fallback"
+
+[sacrifice_outlet]
+include = ["sacrifice-outlet"]
+rule = "fallback"
+
+[recursion]
+include = ["recursion", "regrowth", "reanimate"]
+rule = "fallback"
+
+[untap]
+include = ["untapper"]
+rule = "fallback"
