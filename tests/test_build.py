@@ -1,3 +1,4 @@
+import csv
 import json
 
 import pytest
@@ -20,7 +21,7 @@ def test_combos(snap_dir):
     assert [c["name"] for c in full["cards"]] == ["Midnight Guard", "Presence of Gond"]
     assert full["cards"][0] == {"oracle_id": "c-guard", "name": "Midnight Guard", "quantity": 1, "zones": ["B"]}
     assert full["results"] == ["Infinite creature tokens"] and full["complete"] is True
-    # Комбо с шаблоном «любая карта такого вида» остаётся, но помечено неполным.
+    # A combo with an "any card of this kind" template stays but is marked incomplete.
     assert combos["1-6"]["complete"] is False
     assert combos["1-6"]["templates"][0]["name"] == "Creature Token Maker"
 
@@ -77,3 +78,12 @@ def test_snapshot_lookup(snap_dir):
     assert s.find_card("No Such Card") is None
     assert s.cards["c-gond"]["name"] == "Presence of Gond"
     assert [c["id"] for c in s.combos if c["complete"]] == ["1-2"]
+
+
+def test_output_is_in_english(snap_dir):
+    for path in snap_dir.iterdir():
+        text = path.read_text(encoding="utf-8-sig")
+        assert not any("\u0400" <= ch <= "\u04ff" for ch in text), path.name
+    with open(snap_dir / "review_sample.csv", encoding="utf-8-sig", newline="") as f:
+        header = next(csv.reader(f))
+    assert header == ["name", "type_line", "text", "roles", "sources", "correct", "comment"]

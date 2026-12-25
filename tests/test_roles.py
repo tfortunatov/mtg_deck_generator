@@ -56,6 +56,13 @@ def test_rule_does_not_invent_role(name, type_line, text, role):
     assert role not in rule_roles(normalize_card(card("x", name, type_line, text)))
 
 
+def test_land_that_fetches_a_land_is_not_ramp():
+    # It replaces itself with one land, so it adds no mana.
+    wilds = card("x", "Evolving Wilds", "Land", "{T}, Sacrifice this land: Search your library for a basic land "
+                 "card, put it onto the battlefield tapped, then shuffle.")
+    assert rule_roles(normalize_card(wilds)) == set()
+
+
 def test_transmute_is_a_tutor():
     raw = card("x", "Muddle the Mixture", "Instant", "Counter target instant or sorcery spell.\nTransmute {1}{U}{U}",
                keywords=["Transmute"])
@@ -84,7 +91,7 @@ def test_rule_is_used_when_there_are_no_tags(snap_dir):
 
 
 def test_excluded_branch_does_not_kill_other_tags(tmp_path, roles_path):
-    # Карта ищет и землю, и существо. Ветка земель вырезана, но роль тютора остаётся.
+    # The card finds both a land and a creature. The land branch is cut, the tutor role stays.
     tags = [tag("t", "tutor"), tag("l", "tutor-land", ["c-bear"], parents=["t"]),
             tag("k", "tutor-creature", ["c-bear"], parents=["t"])]
     build(write_raw(tmp_path / "r", CARDS, tags, []), tmp_path / "s", roles_path)
@@ -106,7 +113,7 @@ def test_link_given_only_by_parent_side_works(tmp_path, roles_path):
 
 
 def test_fallback_rule_is_silent_when_tags_gave_a_role(tmp_path, roles_path):
-    # Теги знают карту как ремувал. Правило видит ещё и добор: это уходит в отчёт, но не в роли.
+    # Tags know the card as removal. The rule also sees card draw: that goes to the report, not to the roles.
     spell = card("c-spell", "Odd Spell", "Instant", "Destroy target creature. You draw two cards.")
     report = build(write_raw(tmp_path / "r", CARDS + [spell], [tag("r", "removal", ["c-spell"])], []),
                    tmp_path / "s", roles_path)

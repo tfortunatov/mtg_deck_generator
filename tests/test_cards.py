@@ -16,7 +16,7 @@ def test_simple_card():
 
 
 def test_two_faced_card_takes_cost_and_types_from_front():
-    # У двусторонних карт поля mana_cost, oracle_text и colors лежат только в card_faces.
+    # Two-faced cards keep mana_cost, oracle_text and colors only in card_faces.
     raw = card("d", "Delver of Secrets // Insectile Aberration", "Creature — Human Wizard // Creature — Human Insect",
                layout="transform", cmc=1, card_faces=[
                    {"name": "Delver of Secrets", "mana_cost": "{U}", "type_line": "Creature — Human Wizard",
@@ -38,6 +38,9 @@ def test_two_faced_card_takes_cost_and_types_from_front():
     ("Creature — Rat", "A deck can have any number of cards named Relentless Rats.", None),
     ("Creature — Dwarf", "A deck can have up to seven cards named Seven Dwarves.", 7),
     ("Creature — Bear", "", 4),
+    # Searching for any number of copies does not lift the deck limit.
+    ("Creature — Vampire Soldier", "When this creature enters, you may search your library for any number of "
+     "cards named Legion Conquistador, reveal them, put them into your hand, then shuffle.", 4),
 ])
 def test_copy_limit(type_line, text, copies):
     assert normalize_card(card("x", "X", type_line, text))["max_copies"] == copies

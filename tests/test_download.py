@@ -24,7 +24,7 @@ def make_fetch(broken=()):
     def fetch(url):
         calls.append(url)
         if url in broken:
-            raise OSError("сеть упала")
+            raise OSError("network down")
         return pages[url]
     return fetch, calls
 
