@@ -10,7 +10,7 @@ Only module 1, data loading, exists. It builds a snapshot of the Pauper card
 pool, card roles and known combos. Probability checks, deck fitting and the
 model are not written yet.
 
-The task and the architecture are in [docs/](docs/) (in Russian). Decisions,
+The tasks and the architecture are in [docs/](docs/). Decisions,
 results on real data and open doubts are in [NOTES.md](NOTES.md).
 
 ## Setup
@@ -32,8 +32,8 @@ python -m deckgen tags --raw data/raw untap
 
 - `download` fetches the Scryfall bulk files and the Commander Spellbook combos.
 - `build` writes the snapshot: `cards.jsonl`, `combos.jsonl`, `manifest.json`,
-  `report.json`, `report.md` and `review_sample.csv`. The last two are partly in
-  Russian, as the task requires. The same input files give byte-identical output.
+  `report.json`, `report.md` and `review_sample.csv`. The same input files give
+  byte-identical output.
 - `tags` searches tag names and aliases and counts the Pauper cards under each.
 
 Downloaded data and snapshots stay local: `data/` is not committed.

@@ -1,10 +1,10 @@
-# Роль -> теги Scryfall. Дочерние теги подтягиваются автоматически.
-# include: теги, дающие роль. exclude: ветки, которые нужно вырезать из include.
-# rule = "always"   правило по тексту работает для каждой карты
-# rule = "fallback" правило работает, только если теги не дали карте ни одной роли
+# Role -> Scryfall tags. Child tags are pulled in automatically.
+# include: tags that give the role. exclude: branches to cut out of include.
+# rule = "always"   the text rule applies to every card
+# rule = "fallback" the rule applies only if tags gave the card no role at all
 #
-# Все имена проверены на настоящем файле тегов от 25 декабря 2026 года.
-# Неизвестные имена попадут в отчёт, это не ошибка.
+# All names are checked against the real tag file of 25 December 2026.
+# Unknown names go to the report, this is not an error.
 
 [mana_creature]
 include = ["mana-dork"]
@@ -21,7 +21,7 @@ rule = "fallback"
 
 [tutor]
 include = ["tutor"]
-# tutor-to описывает, куда идёт карта, и включает поиск земель. Поэтому вырезан.
+# tutor-to says where the card goes and includes land search. That is why it is cut out.
 exclude = ["tutor-land", "tutor-seek", "tutor-to"]
 rule = "always"
 

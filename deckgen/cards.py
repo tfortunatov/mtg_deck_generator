@@ -60,7 +60,7 @@ def _max_copies(card, supertypes):
     if "Basic" in supertypes:
         return None
     text = " ".join(f["oracle_text"] for f in card["faces"])
-    if re.search(r"any number of cards named", text, re.IGNORECASE):
+    if re.search(r"a deck can have any number of cards named", text, re.IGNORECASE):
         return None
     limit = re.search(r"deck can have up to (\w+) cards named", text, re.IGNORECASE)
     if not limit:

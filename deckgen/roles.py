@@ -193,6 +193,7 @@ def rule_roles(card):
     found = set()
     if "Transmute" in card["keywords"]:
         found.add("tutor")
+    front_is_land = "Land" in parse_type_line(card["faces"][0]["type_line"])[1]
     for face in card["faces"]:
         lines = replace_self_names(strip_reminders(face["oracle_text"]), card).split("\n")
         found |= {role for role, rule in TEXT_RULES.items() if rule(lines)}
@@ -202,6 +203,8 @@ def rule_roles(card):
                 found.add("mana_creature")
             elif "Artifact" in types:
                 found.add("mana_rock")
+    if front_is_land:  # a land that fetches a land replaces itself and adds no mana
+        found.discard("ramp")
     return found
 
 

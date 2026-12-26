@@ -1,116 +1,116 @@
-# Генератор колод MTG: архитектура для ревью
+# MTG deck generator: architecture for review
 
-25 дек. 2026 г.
+25 Dec 2026
 
-## Коротко
+## In short
 
-Система собирает колоду Magic: The Gathering из двух независимых частей: нейросеть предлагает карты и план победы, детерминированный код считает, насколько план реален. Если проверка не пройдена, сеть получает причину и меняет карты.
+The system builds a Magic: The Gathering deck from two independent parts: a neural network proposes cards and a win plan, and deterministic code computes how realistic the plan is. If the check fails, the network gets the reason and changes the cards.
 
-- Это проект архитектуры: кода ещё нет. Цель MVP: понять, может ли такой генератор собирать колоды, играбельные на практике.
-- Первая версия: Pauper, известные комбо, роли из тегов Scryfall и проверка с муллиганами. LLM предлагает ядро и карты поддержки, алгоритм подбирает количества.
-- Известных комбо для Pauper всего 171 вариант, поэтому алгоритм может перебрать их все без LLM. Это главная точка сравнения: LLM должна дать результат лучше.
-- Среди изученных открытых проектов цельного аналога нет. Ближе всех mtg-skills и Deep MTG 2.
-- Главный риск: проверка, которая уверенно хвалит плохие колоды.
+- This is an architecture draft: there is no code yet. The goal of the MVP is to learn whether such a generator can build decks that are playable in practice.
+- First version: Pauper, known combos, roles from Scryfall tags and a check with mulligans. The LLM proposes the core and the support cards, an algorithm picks the quantities.
+- There are only 171 known combo variants for Pauper, so an algorithm can try all of them without an LLM. This is the main baseline: the LLM has to produce a better result.
+- Among the open projects studied there is no complete counterpart. The closest ones are mtg-skills and Deep MTG 2.
+- The main risk: a check that confidently praises bad decks.
 
-Пометки в тексте показывают, на чём держится утверждение:
+Marks in the text show what a statement rests on:
 
-- **\[код\]** прочитано в исходниках, ничего не запускалось;
-- **\[источник\]** со слов самого проекта или автора;
-- **\[расчёт\]** посчитано для этого отчёта;
-- **\[оценка\]** суждение, требует проверки.
+- **\[code\]** read in the source code, nothing was run;
+- **\[source\]** as told by the project itself or its author;
+- **\[calculation\]** computed for this report;
+- **\[estimate\]** a judgement that needs checking.
 
-## Требования и решения
+## Requirements and decisions
 
-### Задано владельцем
+### Set by the owner
 
-- На входе параметры: формат, цвет, типы существ, винкон, желаемый ход победы.
-- Источник карт: Scryfall или Forge. Учитываются официальные форматы и бан-листы.
-- Проверка отделена от нейросети, детерминирована и опирается на математику.
-- Сборка повторяет ход мысли человека: от плана победы к картам.
-- Если хорошей колоды под запрос нет, система честно об этом говорит.
-- Новизна не цель. Задача: изучить существующие решения и сделать на их основе свою версию.
-- Полезны неочевидные связи между картами разных лет. Пример: Leveler (2003) изгоняет всю библиотеку, а Laboratory Maniac (2011) превращает пустую библиотеку в победу.
-- Текущую мету владелец смотрит сам.
-- Начать с Pauper и только с комбо-колод. Агрессивные колоды и контроль добавляются позже.
+- Input parameters: format, color, creature types, wincon, desired winning turn.
+- Card source: Scryfall or Forge. Official formats and ban lists are respected.
+- The check is separate from the neural network, deterministic and based on mathematics.
+- Building follows a human train of thought: from the win plan to the cards.
+- If there is no good deck for the request, the system says so honestly.
+- Novelty is not a goal. The task is to study existing solutions and make our own version based on them.
+- Non-obvious links between cards from different years are useful. Example: Leveler (2003) exiles the whole library, and Laboratory Maniac (2011) turns an empty library into a win.
+- The owner watches the current metagame on their own.
+- Start with Pauper and only with combo decks. Aggro and control decks are added later.
 
-Выбор формата появится в следующих версиях. Испытание идёт в два шага: сначала локально, затем отобранные колоды играют в клубе с живыми соперниками.
+A choice of format will appear in later versions. The trial has two steps: first locally, then the selected decks play in a club against live opponents.
 
-### Предложено, но не утверждено
+### Proposed but not approved
 
-- Брать для сравнения 3–5 колод, которые выберет владелец.
-- Начать с готовой LLM, а не со своей модели.
-- Числовые пороги, при которых колода считается годной.
+- Take 3–5 decks chosen by the owner for comparison.
+- Start with a ready-made LLM rather than an own model.
+- Numeric thresholds at which a deck counts as good enough.
 
-## Архитектура
+## Architecture
 
-Сеть отдаёт не только список карт, но и план победы по ходам. Без плана проверять нечего.
+The network returns not only a card list but also a turn-by-turn win plan. Without a plan there is nothing to check.
 
 ```
-Запрос (цвет, типы, винкон, ход)
+Request (color, types, wincon, turn)
    |
    v
-Предпроверка (код) ---> Невозможно
+Pre-check (code) ---> Impossible
    |
    v
-LLM: ядро, план, список карт поддержки
-   |        <--- База: Scryfall + роли + комбо
+LLM: core, plan, list of support cards
+   |        <--- Base: Scryfall + roles + combos
    v
-Подбор (код): числа копий, земли
-   |   внутри себя вызывает Проверку,
-   |   пока результат улучшается
+Fitting (code): copy counts, lands
+   |   calls the Check inside,
+   |   while the result improves
    v
-Порог пройден?
-   |-- да ------------> Колода + отчёт
-   |-- нет -----------> главная причина -> LLM
-   |-- лимит попыток -> Не найдено
+Threshold passed?
+   |-- yes -----------> Deck + report
+   |-- no ------------> main reason -> LLM
+   |-- attempt limit -> Not found
 ```
 
-### Компоненты
+### Components
 
-| Компонент | Что делает | Использует LLM |
+| Component | What it does | Uses an LLM |
 | --- | --- | --- |
-| База | Хранит датированные снимки: карты и теги Scryfall, известные комбо | Нет |
-| Предпроверка | До вызова LLM ловит пустой пул и нехватку слотов в 60 картах | Нет |
-| Генератор | Выбирает ядро, пишет план и предлагает 15–30 карт поддержки по ролям | Да |
-| Фильтр | Проверяет, что предложенные карты легальны, подходят по цвету и действительно имеют заявленную роль | Нет |
-| Подбор | Ищет лучшие количества и земли внутри списка, вызывая проверку на каждом шаге | Нет |
-| Проверка | Считает вероятности, ману и кривую всей колоды, называет главную причину провала | Нет |
-| Критик | Для комбо вне базы ищет, почему оно не работает по правилам | Да, отдельный вызов |
-| Журнал | Хранит версии данных, попытки, замены и их эффект | Нет |
+| Base | Stores dated snapshots: Scryfall cards and tags, known combos | No |
+| Pre-check | Before calling the LLM catches an empty pool and a lack of slots in 60 cards | No |
+| Generator | Chooses the core, writes the plan and proposes 15–30 support cards by role | Yes |
+| Filter | Checks that the proposed cards are legal, fit the color and really have the claimed role | No |
+| Fitting | Searches for the best quantities and lands within the list, calling the check at every step | No |
+| Check | Computes probabilities, mana and the curve of the whole deck, names the main reason of failure | No |
+| Critic | For a combo that is not in the base, looks for why it does not work under the rules | Yes, a separate call |
+| Journal | Keeps data versions, attempts, replacements and their effect | No |
 
-### Порядок сборки
+### Build order
 
-1. LLM выбирает ядро из 2–8 карт и расписывает план от хода победы назад.
-2. LLM предлагает список карт поддержки: какие тюторы, добор, защита и ремувал сочетаются с ядром.
-3. Код выводит из плана и стоимости карт, сколько маны и каких цветов нужно к каждому ходу.
-4. LLM добавляет только то, что из плана не видно, например нужный подтип земель.
-5. Алгоритм подбирает количества и земли, пока результат улучшается. Для одного ядра это один запуск.
-6. Если порог не пройден, главная причина уходит к LLM, и она меняет ядро, план или список поддержки.
+1. The LLM chooses a core of 2–8 cards and lays out the plan from the winning turn backwards.
+2. The LLM proposes a list of support cards: which tutors, card draw, protection and removal go well with the core.
+3. The code derives from the plan and card costs how much mana and which colors are needed by each turn.
+4. The LLM adds only what cannot be seen from the plan, for example a required land subtype.
+5. The algorithm picks quantities and lands while the result improves. For one core this is one run.
+6. If the threshold is not passed, the main reason goes to the LLM, and it changes the core, the plan or the support list.
 
-### Отклонённые варианты
+### Rejected options
 
-- **Гарантировать победу к ходу N.** Порядок карт случаен, поэтому цель задаётся порогом вероятности.
-- **Обучать свою модель сразу.** В базах карт нет колод, а значит, и сигнала, что такое хорошая колода.
-- **Доверять ролям, которые назвал генератор.** Он обошёл бы любой порог, переименовав карты.
-- **Добирать поддержку только по тегам.** Алгоритм не видит, что тютор ищет другой тип карт.
-- **Искать связи по сходству текстов.** Так находятся похожие карты, а нужны дополняющие.
-- **Считать браком комбо, которого нет в базе.** Оно получает статус «не подтверждено».
-- **Отсеивать комбо поиском слов в тексте.** Проверка вида «есть разворот или возврат» пропустит другие механики. Она даёт предупреждение, но не отказ.
-- **Считать тютор прямой копией карты.** Он тратит ману и часто целый ход.
-- **Убрать типы существ из запроса.** Это требование владельца, а фильтр дешёвый.
-- **Форкнуть mtg-skills.** Код большой и привязан к Claude Code. Проще взять отдельные части.
+- **Guarantee a win by turn N.** The card order is random, so the goal is set as a probability threshold.
+- **Train an own model right away.** Card databases have no decks, hence no signal of what a good deck is.
+- **Trust the roles named by the generator.** It would get past any threshold by renaming cards.
+- **Pick support only by tags.** An algorithm does not see that a tutor searches for a different kind of card.
+- **Look for links by text similarity.** That finds similar cards, while complementary ones are needed.
+- **Treat a combo that is not in the base as a reject.** It gets the status "not confirmed".
+- **Filter out combos by searching for words in the text.** A check like "there is an untap or a return" would miss other mechanics. It gives a warning, not a rejection.
+- **Treat a tutor as a direct copy of the card.** It spends mana and often a whole turn.
+- **Remove creature types from the request.** It is the owner's requirement, and the filter is cheap.
+- **Fork mtg-skills.** The code is large and tied to Claude Code. It is easier to take separate parts.
 
-## Контракты данных
+## Data contracts
 
-Генератор и проверка обмениваются тремя структурами, поэтому любую сторону можно заменить отдельно. Имена полей и пороги здесь черновые.
+The generator and the check exchange three structures, so either side can be replaced separately. Field names and thresholds here are drafts.
 
-### Запрос
+### Request
 
 ```yaml
 format: pauper
 colors: [G, W]
 creature_types:
-  elf: {min_share: 0.4}   # доля среди существ
+  elf: {min_share: 0.4}   # share among creatures
 wincon: infinite_tokens
 win_turn: 5
 thresholds:
@@ -118,243 +118,243 @@ thresholds:
   min_interaction: 6
 ```
 
-### Кандидат
+### Candidate
 
 ```yaml
-core: [Midnight Guard, Presence of Gond]        # от LLM
-plan:                                           # от LLM
+core: [Midnight Guard, Presence of Gond]        # from the LLM
+plan:                                           # from the LLM
   - {turn: 3, cast: Midnight Guard}
   - {turn: 4, cast: Presence of Gond}
   - {turn: 5, win: attack_with_tokens}
-support:                                        # от LLM, 15–30 карт
+support:                                        # from the LLM, 15–30 cards
   tutor: [Heliod's Pilgrim]
   selection: [Commune with the Gods]
-land_needs: {}       # только особые условия, например required_subtypes
-cards: {Midnight Guard: 4, Presence of Gond: 4} # от подбора, всего 60
+land_needs: {}       # only special conditions, for example required_subtypes
+cards: {Midnight Guard: 4, Presence of Gond: 4} # from the fitting, 60 in total
 ```
 
-### Отчёт
+### Report
 
 ```yaml
 status: failed
 combo: confirmed          # confirmed | unconfirmed
-critic_notes: []          # замечания критика для unconfirmed
-main_reason: Presence of Gond редко приходит к ходу 4
+critic_notes: []          # the critic's remarks for unconfirmed
+main_reason: Presence of Gond rarely arrives by turn 4
 needed_roles: [tutor, selection]
-log_only:                 # в журнал, генератору не передаётся
+log_only:                 # to the journal, not passed to the generator
   plan_probability: 0.16
   mulligan_rule: moderate
-  early_play: null        # шанс разыграть карту к ходу 2
-  stuck_cards: null       # шанс застрять с неразыгрываемыми картами
+  early_play: null        # chance to play a card by turn 2
+  stuck_cards: null       # chance to get stuck with uncastable cards
 ```
 
-Если колоды нет, в первой версии ответ один из двух:
+If there is no deck, the first version gives one of two answers:
 
-- **Невозможно:** предпроверка доказала это до вызова LLM. Причина только одна из двух: пустой пул карт или нехватка слотов.
-- **Не найдено:** указаны число попыток, лучший результат против порога и главная причина.
+- **Impossible:** the pre-check proved it before calling the LLM. There are only two possible reasons: an empty card pool or a lack of slots.
+- **Not found:** the number of attempts, the best result against the threshold and the main reason are stated.
 
-Ответ «есть рядом», который подсказывает, какое условие ослабить, требует отдельного перебора и появится позже.
+The answer "there is something close", which suggests which condition to relax, needs a separate search and will appear later.
 
-## Проверка
+## The check
 
-Проверка доказывает стабильность плана, но не силу колоды против живых соперников.
+The check proves the consistency of the plan, but not the strength of the deck against live opponents.
 
-| Что проверяем | Метод | Источник сведений о карте | Этап |
+| What we check | Method | Source of card information | Stage |
 | --- | --- | --- | --- |
-| Легальность, цвет, число копий, типы | Жёсткие правила | Поля Scryfall | Первая версия |
-| Комбо известно | Сверка с базой, иначе «не подтверждено» и замечания критика | База комбо, тексты и разъяснения правил | Первая версия |
-| План оплачивается к нужному ходу | Расчёт маны по цветам с повёрнутыми землями и мана-существами | Стоимость, производимая мана | Первая версия |
-| План собран к ходу N | Симуляция раздач с муллиганами, тюторами и добором по сиду | Ядро и роли поддержки | Первая версия |
-| Качество всех 60 карт | Кривая и оплачиваемость каждой карты | Стоимость, теги ролей | Первая версия |
-| Раннее действие и застрявшие карты | Та же симуляция, сначала только в журнал | Стоимость | Первая версия |
-| Комбо работает по правилам | Движок повторяет действия из плана | Полная механика | Сразу после генератора |
-| Ход победы без соперника | Симуляция по сиду | Полная механика | Позже |
-| Партии против заданных колод | Движок правил с ИИ | Полная механика | Позже |
+| Legality, color, copy count, types | Hard rules | Scryfall fields | First version |
+| The combo is known | Comparison with the base, otherwise "not confirmed" and the critic's remarks | Combo base, texts and rulings | First version |
+| The plan can be paid by the required turn | Mana calculation by color with tapped lands and mana creatures | Cost, produced mana | First version |
+| The plan is assembled by turn N | Seeded simulation of draws with mulligans, tutors and card selection | Core and support roles | First version |
+| Quality of all 60 cards | Curve and castability of every card | Cost, role tags | First version |
+| Early action and stuck cards | The same simulation, only logged at first | Cost | First version |
+| The combo works under the rules | An engine repeats the actions of the plan | Full mechanics | Right after the generator |
+| Winning turn without an opponent | Seeded simulation | Full mechanics | Later |
+| Games against given decks | A rules engine with AI | Full mechanics | Later |
 
-### Пример расчёта
+### Calculation example
 
-Карта A нужна к ходу 3, карта B к ходу 4, каждая стоит три маны. В колоде 60 карт и 17 земель, ход первый, цвета маны не учтены. **\[расчёт\]**
+Card A is needed by turn 3, card B by turn 4, each costs three mana. The deck has 60 cards and 17 lands, first turn, mana colors ignored. **\[calculation\]**
 
-| Копий A + B, с заменами | Без муллигана | С муллиганом | С муллиганом и 12 мана-существами |
+| Copies of A + B, with substitutes | No mulligan | With mulligan | With mulligan and 12 mana creatures |
 | --- | --- | --- | --- |
-| 4 + 4 | 9,2% | 15,7% | 25,6% |
-| 8 + 4 | 15,3% | 24,0% | 37,7% |
-| 8 + 8 | 24,4% | 36,4% | 55,5% |
+| 4 + 4 | 9.2% | 15.7% | 25.6% |
+| 8 + 4 | 15.3% | 24.0% | 37.7% |
+| 8 + 8 | 24.4% | 36.4% | 55.5% |
 
-Каждое число получено на 2 млн раздач. Столбец без муллигана совпадает с точной формулой. Мана-существо стоит одну ману и даёт ману со следующего хода.
+Each number comes from 2 million deals. The column without mulligan matches the exact formula. A mana creature costs one mana and gives mana from the next turn.
 
-Правило муллигана здесь: оставить руку с 2–5 землями (или с одной, если есть два мана-существа), а на семи картах ещё и с A или B. Муллиганов не больше двух. От правила итог сильно зависит, поэтому оно фиксируется в отчёте.
+The mulligan rule here: keep a hand with 2–5 lands (or with one, if there are two mana creatures), and on seven cards also with A or B. No more than two mulligans. The result depends strongly on the rule, so it is recorded in the report.
 
-### Тюторы и добор
+### Tutors and card selection
 
-Та же колода 4 + 4 с муллиганом. Тютор стоит три маны и находит B. Добор стоит две маны и смотрит пять верхних карт. **\[расчёт\]**
+The same 4 + 4 deck with mulligan. A tutor costs three mana and finds B. A selection card costs two mana and looks at the top five cards. **\[calculation\]**
 
-| Добавлено | A к ходу 3, B к ходу 4 | A к ходу 4, B к ходу 5 |
+| Added | A by turn 3, B by turn 4 | A by turn 4, B by turn 5 |
 | --- | --- | --- |
-| Ничего | 15,7% | 21,6% |
-| 4 тютора | 15,6% | 29,9% |
-| 4 карты добора | 20,0% | 29,0% |
-| 4 тютора и 4 карты добора | 19,8% | 36,7% |
-| 4 тютора, 4 карты добора и 12 мана-существ | 37,0% | 53,5% |
-| Для сравнения: 8 + 8 прямых копий | 36,4% | 46,7% |
+| Nothing | 15.7% | 21.6% |
+| 4 tutors | 15.6% | 29.9% |
+| 4 selection cards | 20.0% | 29.0% |
+| 4 tutors and 4 selection cards | 19.8% | 36.7% |
+| 4 tutors, 4 selection cards and 12 mana creatures | 37.0% | 53.5% |
+| For comparison: 8 + 8 direct copies | 36.4% | 46.7% |
 
-Тютор за три маны не помогает плану к ходу 4: без разгона его некогда разыграть. Здесь рука из семи карт оставляется с A, B или картой добора. Если оставлять ещё и руки с одним тютором, шанс падает до 14,5%: правило муллигана должно учитывать, успеет ли карта сработать.
+A three-mana tutor does not help a turn 4 plan: without acceleration there is no time to cast it. Here a seven-card hand is kept with A, B or a selection card. If hands with only a tutor are kept too, the chance drops to 14.5%: the mulligan rule has to consider whether a card will have time to work.
 
-### Как играет симулятор
+### How the simulator plays
 
-На каждом ходу правила применяются по порядку:
+On every turn the rules are applied in order:
 
-1. Выложить землю. Повёрнутую землю выкладывать тогда, когда это не мешает правилам 2–5.
-2. Карта плана, нужная к этому ходу или раньше, если хватает маны.
-3. На ходах 1–2 дешёвое мана-существо.
-4. Если не хватает части ядра, самый дешёвый способ её найти.
-5. Следующая карта плана раньше срока, если осталась мана.
+1. Play a land. Play a tapped land when it does not get in the way of rules 2–5.
+2. A plan card needed by this turn or earlier, if there is enough mana.
+3. On turns 1–2 a cheap mana creature.
+4. If a part of the core is missing, the cheapest way to find it.
+5. The next plan card ahead of time, if mana is left.
 
-Симулятор принимается, если на 20 вручную разобранных раздачах итог совпадает с решением игрока не менее чем в 18.
+The simulator is accepted if on 20 hand-analyzed deals the outcome matches a player's decision in at least 18.
 
-### Правила проверки
+### Rules of the check
 
-- Все пороги действуют одновременно. Иначе система улучшит одно число и пожертвует, например, защитой.
-- Правило муллигана выводится из плана: оставляем руку с рабочей маной и хотя бы одной картой плана или способом её найти.
-- Каждая колода считается по двум правилам муллигана, умеренному и агрессивному. Порог применяется к одному, выбранному заранее.
-- Порог вероятности задаётся отдельно для каждого хода победы.
-- Генератор получает только главную причину и нужные роли. Остальные числа идут в журнал.
-- Карта без тега не считается бесполезной: теги неполны.
-- Одинаковые данные и сид всегда дают одинаковый результат.
+- All thresholds apply at once. Otherwise the system will improve one number and sacrifice, for example, protection.
+- The mulligan rule is derived from the plan: we keep a hand with working mana and at least one plan card or a way to find it.
+- Every deck is computed under two mulligan rules, moderate and aggressive. The threshold applies to one, chosen in advance.
+- The probability threshold is set separately for each winning turn.
+- The generator gets only the main reason and the needed roles. The other numbers go to the journal.
+- A card without a tag is not considered useless: tags are incomplete.
+- The same data and seed always give the same result.
 
-## Существующие решения
+## Existing solutions
 
-Части схемы уже существуют в разных проектах. Обзор не исчерпывающий: десять открытых генераторов и анализаторов и три движка правил.
+Parts of the scheme already exist in various projects. The review is not exhaustive: ten open generators and analyzers and three rules engines.
 
-### Генераторы и анализаторы
+### Generators and analyzers
 
-| Проект | Сильное | Слабое | Лицензия |
+| Project | Strengths | Weaknesses | License |
 | --- | --- | --- | --- |
-| [mtg-skills](https://github.com/dan-blanchard/mtg-skills) | LLM собирает колоды на 60 карт. Код проверяет легальность, ману и комбо, точно считает нехватку цвета **\[код\]** | Нет Pauper для колод. Симулятор не считает ход победы, а его итог запрещено превращать в замены автоматически **\[код\]** | 0BSD |
-| [Deep MTG 2](https://github.com/GilesStrong/deep_mtg_2) | LLM по описанию пошагово собирает колоды Standard, затем размечает роли карт и ищет замены **\[источник\]** | Математическая проверка в README не упомянута **\[источник\]** | Не проверена |
-| [commander-ai-lab](https://github.com/KoalaTrapLord/commander-ai-lab) | Итоги партий Forge и быстрых симуляций влияют на следующую колоду **\[источник\]** | Только Commander. Быстрый симулятор без стека и инстантов, результатов не опубликовано **\[источник\]** | На странице не названа |
-| [perfect-deck](https://github.com/pismy/perfect-deck) | Быстро играет партии без соперника и сравнивает версии колоды **\[источник\]** | Логику игры и муллиганов надо программировать под колоду **\[источник\]** | Apache 2.0 |
-| [MTG-Deck-Builder](https://github.com/axelkpesto/MTG-Deck-Builder) | Своя графовая нейросеть и лимиты по ролям **\[код\]** | Только Commander, на входе лишь командир, игра не проверяется **\[код\]** | MIT |
-| [MTGDeckBuilder](https://github.com/Mammal4963/MTGDeckBuilder) | Задаются цвет и тема, каждая карта объяснена **\[код\]** | Нет нейросети и расчёта вероятностей, карты только из своей коллекции **\[код\]** | Файла лицензии нет |
-| [mtg-synergy-graph](https://github.com/gofrolist/mtg-synergy-graph) | Связи карт из скриптов Forge **\[код\]** | Только Commander. У выданных способностей хранит лишь имя, поэтому часть циклов не видна **\[код\]** | GPL-3.0 |
-| [RyanSaxe/mtg](https://github.com/RyanSaxe/mtg) | Пошаговая сборка нейросетью **\[код\]** | Только драфт, модель копирует решения людей **\[код\]** | Apache 2.0 |
-| [Manafoundry](https://github.com/20q2/mtg-commander-deck-generator) | Роли, кривая и темы Commander **\[источник\]** | Опора на популярность, комбо и симуляция не упомянуты **\[источник\]** | Не проверена |
-| [mtg\_ai\_deck\_builder](https://github.com/georgejieh/mtg_ai_deck_builder) | Анализ архетипов и меты Standard **\[источник\]** | Проект в работе, описаны в основном скрипты анализа **\[источник\]** | Не проверена |
+| [mtg-skills](https://github.com/dan-blanchard/mtg-skills) | An LLM builds 60-card decks. Code checks legality, mana and combos, computes color shortage exactly **\[code\]** | No Pauper for decks. The simulator does not compute the winning turn, and turning its result into replacements automatically is forbidden **\[code\]** | 0BSD |
+| [Deep MTG 2](https://github.com/GilesStrong/deep_mtg_2) | An LLM builds Standard decks step by step from a description, then labels card roles and looks for replacements **\[source\]** | A mathematical check is not mentioned in the README **\[source\]** | Not checked |
+| [commander-ai-lab](https://github.com/KoalaTrapLord/commander-ai-lab) | Results of Forge games and fast simulations influence the next deck **\[source\]** | Commander only. The fast simulator has no stack and no instants, no results published **\[source\]** | Not named on the page |
+| [perfect-deck](https://github.com/pismy/perfect-deck) | Quickly plays games without an opponent and compares deck versions **\[source\]** | Game and mulligan logic has to be programmed for each deck **\[source\]** | Apache 2.0 |
+| [MTG-Deck-Builder](https://github.com/axelkpesto/MTG-Deck-Builder) | Own graph neural network and role limits **\[code\]** | Commander only, the only input is the commander, play is not checked **\[code\]** | MIT |
+| [MTGDeckBuilder](https://github.com/Mammal4963/MTGDeckBuilder) | Color and theme are given, every card is explained **\[code\]** | No neural network and no probability calculation, cards only from one's own collection **\[code\]** | No license file |
+| [mtg-synergy-graph](https://github.com/gofrolist/mtg-synergy-graph) | Card links from Forge scripts **\[code\]** | Commander only. For granted abilities it stores only the name, so some loops are not visible **\[code\]** | GPL-3.0 |
+| [RyanSaxe/mtg](https://github.com/RyanSaxe/mtg) | Step-by-step building by a neural network **\[code\]** | Draft only, the model copies human decisions **\[code\]** | Apache 2.0 |
+| [Manafoundry](https://github.com/20q2/mtg-commander-deck-generator) | Roles, curve and Commander themes **\[source\]** | Relies on popularity, combos and simulation are not mentioned **\[source\]** | Not checked |
+| [mtg\_ai\_deck\_builder](https://github.com/georgejieh/mtg_ai_deck_builder) | Analysis of Standard archetypes and metagame **\[source\]** | Work in progress, mostly analysis scripts are described **\[source\]** | Not checked |
 
-### Движки правил
+### Rules engines
 
 |  | [phase-rs](https://github.com/phase-rs/phase) | [XMage](https://github.com/magefree/mage) | [Forge](https://github.com/Card-Forge/forge) |
 | --- | --- | --- | --- |
-| Карты | 34 300+, механика разбирается из текста автоматически **\[источник\]** | 32 000+ **\[источник\]**, каждая описана кодом **\[код\]** | Скрипт на каждую карту **\[код\]** |
-| Pauper | [95% карт](https://data.phase-rs.dev/badges/format-pauper.json) **\[источник\]** | Доля не проверена | Доля не проверена |
-| Повтор плана по сценарию | Есть, модуль `scenario` **\[код\]** | Есть, методы `castSpell`, `activateAbility`, `assertPermanentCount` **\[код\]** | Не проверен |
-| Поиск циклов | Есть **\[код\]** | Не найден, искали не глубоко | Не проверен |
-| Партии с ИИ | Есть, через mtg-skills без графики **\[код\]** | Есть, запуск без графики не проверен **\[источник\]** | Есть, без графики **\[источник\]** |
-| Слабое место | Молодой проект, точность независимо не проверена | Скорость не проверена | Часть комбо-карт помечена как непригодная для колод ИИ, например Ghostly Flicker **\[код\]** |
-| Лицензия | MIT | MIT | GPL-3.0 |
+| Cards | 34,300+, mechanics are parsed from the text automatically **\[source\]** | 32,000+ **\[source\]**, each described by code **\[code\]** | A script for every card **\[code\]** |
+| Pauper | [95% of cards](https://data.phase-rs.dev/badges/format-pauper.json) **\[source\]** | Share not checked | Share not checked |
+| Replaying a plan as a scenario | Yes, the `scenario` module **\[code\]** | Yes, the methods `castSpell`, `activateAbility`, `assertPermanentCount` **\[code\]** | Not checked |
+| Loop detection | Yes **\[code\]** | Not found, the search was not deep | Not checked |
+| Games with AI | Yes, through mtg-skills without graphics **\[code\]** | Yes, running without graphics not checked **\[source\]** | Yes, without graphics **\[source\]** |
+| Weak point | A young project, accuracy not independently checked | Speed not checked | Some combo cards are marked as unfit for AI decks, for example Ghostly Flicker **\[code\]** |
+| License | MIT | MIT | GPL-3.0 |
 
-### Что уже умеет phase-rs
+### What phase-rs can already do
 
-- **Подтверждает циклы.** Сравнивает состояние игры до и после круга и называет ресурс, который растёт. **\[код\]**
-- **Проверяется на известных комбо.** В тестовом наборе около 70 строк, среди них Midnight Guard + Presence of Gond. **\[код\]**
-- **Ищет пары-кандидаты.** По описаниям карт находит пары, которые могут образовать цикл. Это готовая заготовка для поиска неочевидных связей. **\[код\]**
+- **Confirms loops.** It compares the game state before and after a cycle and names the resource that grows. **\[code\]**
+- **Is checked on known combos.** The test set has about 70 rows, among them Midnight Guard + Presence of Gond. **\[code\]**
+- **Finds candidate pairs.** From card descriptions it finds pairs that can form a loop. This is a ready starting point for finding non-obvious links. **\[code\]**
 
-Ограничения названы в самом коде: поиск пар не видит разовых побед вроде Thassa’s Oracle + Demonic Consultation, а отсутствие кандидата не значит, что комбо нет. Программу мы не запускали.
+The limits are stated in the code itself: the pair search does not see one-shot wins such as Thassa’s Oracle + Demonic Consultation, and the absence of a candidate does not mean there is no combo. We did not run the program.
 
-### База комбо
+### Combo base
 
-В [Commander Spellbook](https://commanderspellbook.com/metrics/) 171 вариант комбо для Pauper против 132 914 для Commander. **\[источник\]** Отсюда два следствия:
+[Commander Spellbook](https://commanderspellbook.com/metrics/) has 171 combo variants for Pauper against 132,914 for Commander. **\[source\]** Two consequences follow:
 
-- в первой версии можно перебрать все известные комбо и подобрать колоду под каждое;
-- статус «не подтверждено» будет частым, как только LLM выйдет за пределы базы.
+- in the first version all known combos can be tried and a deck fitted for each;
+- the "not confirmed" status will be frequent as soon as the LLM goes beyond the base.
 
-### Роли карт
+### Card roles
 
-Роли берутся из [тегов Scryfall](https://scryfall.com/docs/api/tags): файл обновляется ежедневно и связывается с картами по `oracle_id`. **\[источник\]**
+Roles are taken from [Scryfall tags](https://scryfall.com/docs/api/tags): the file is updated daily and linked to cards by `oracle_id`. **\[source\]**
 
-- Теги ставит сообщество, поэтому пропуски и изменения неизбежны.
-- В файле только прямые метки, иерархию тегов надо разворачивать самим.
-- Карты без тегов закрываются правилами по тексту и полям Scryfall, а остаток размечает LLM с сохранением ответа.
-- Вручную проверяются выборка и карты, попавшие в итоговые колоды.
+- Tags are set by the community, so gaps and changes are inevitable.
+- The file has only direct labels, the tag hierarchy has to be expanded by ourselves.
+- Cards without tags are covered by rules over the text and Scryfall fields, and the rest is labeled by an LLM with the answer saved.
+- A sample and the cards that got into final decks are checked manually.
 
-### Почему готовая LLM
+### Why a ready-made LLM
 
-В [сравнении Farseek](https://farseek.ai/blog/best-ai-for-mtg-deck-building) у универсальных чат-ботов и самого Farseek подошли 35 предложенных карт из 50, у специальных MTG-инструментов 11 из 80. **\[источник\]** Доказательство слабое: две колоды Commander, один запуск на каждую, автор оценивал и собственный продукт.
+In the [Farseek comparison](https://farseek.ai/blog/best-ai-for-mtg-deck-building), 35 of 50 cards proposed by general chatbots and Farseek itself fit, and 11 of 80 by specialized MTG tools. **\[source\]** The evidence is weak: two Commander decks, one run for each, and the author was also rating their own product.
 
-### Что берём и что пишем
+### What we take and what we write
 
-- **Берём:** карты и теги Scryfall, известные комбо из Commander Spellbook, подход mtg-skills к расчёту цветов, проверку циклов из phase-rs.
-- **Изучаем до фиксации контрактов:** как commander-ai-lab передаёт итоги симуляций в LLM, как perfect-deck считает партии, как Deep MTG 2 собирает колоду.
-- **Пишем:** запрос с параметрами, план по ходам, проверку с муллиганами и тюторами, подбор карт, круг исправлений, честный отказ.
+- **Take:** Scryfall cards and tags, known combos from Commander Spellbook, the mtg-skills approach to color calculation, loop checking from phase-rs.
+- **Study before freezing the contracts:** how commander-ai-lab passes simulation results to the LLM, how perfect-deck computes games, how Deep MTG 2 builds a deck.
+- **Write:** a request with parameters, a turn-by-turn plan, a check with mulligans and tutors, card fitting, the correction loop, an honest refusal.
 
-## Порядок работ
+## Order of work
 
-Проверка строится раньше генератора: если она не отличает хорошие колоды от плохих, улучшать по ней нечего.
+The check is built before the generator: if it cannot tell good decks from bad ones, there is nothing to improve against.
 
-1. **Данные.** Пул Pauper из Scryfall, теги ролей, правила для карт без тегов, комбо из Commander Spellbook. Готово, когда измерена доля карт с ролями, а выборка из 50–100 карт проверена вручную.
-2. **Эталонные колоды.** 10–12 рабочих комбо-колод разных архетипов, по 1–2 списка на каждый, и 25–30 намеренно испорченных версий. Пороги проверяются по очереди: один архетип откладывается, настройка идёт на остальных.
-3. **Проверка.** Готово, когда отложенные рабочие колоды проходят, испорченные нет, а LLM с заданием «собери плохую колоду, которая пройдёт» не справляется.
-4. **Перебор без LLM.** Подбор строит колоду под каждое известное комбо, подходящее под запрос. Это точка сравнения для следующего шага.
-5. **Генератор и круг исправлений.** Пять запросов по известным комбо проверяют качество поддержки. Ещё пять по комбо, спрятанным из базы, проверяют поиск связок. Сравниваются перебор, LLM без правок, LLM с добором по тегам и LLM со списком поддержки при одном лимите времени. Стоимость и число проверок записываются рядом.
-6. **Движок правил.** Сначала phase-rs проверяется на 10 рабочих и 10 «почти» комбо. Одно ложное подтверждение лишает его роли судьи. Даже чистый итог допускает до 26% ошибок, поэтому комбо из итоговых колод повторяются и в XMage.
-7. **Испытание в клубе.** Три колоды по схеме ниже.
-8. **После MVP.** Связи между изданиями, другие типы колод, ответ «есть рядом», массовые партии, другие форматы.
+1. **Data.** The Pauper pool from Scryfall, role tags, rules for cards without tags, combos from Commander Spellbook. Done when the share of cards with roles is measured and a sample of 50–100 cards is checked manually.
+2. **Reference decks.** 10–12 working combo decks of different archetypes, 1–2 lists for each, and 25–30 deliberately broken versions. Thresholds are checked in turns: one archetype is set aside, tuning goes on the rest.
+3. **The check.** Done when the set-aside working decks pass, the broken ones do not, and an LLM with the task "build a bad deck that passes" fails.
+4. **Search without an LLM.** The fitting builds a deck for every known combo that fits the request. This is the baseline for the next step.
+5. **Generator and correction loop.** Five requests on known combos check the quality of support. Five more on combos hidden from the base check the search for card packages. The search, an LLM without corrections, an LLM with picking by tags and an LLM with a support list are compared under one time limit. Cost and the number of checks are recorded alongside.
+6. **Rules engine.** First phase-rs is checked on 10 working and 10 "almost" combos. One false confirmation strips it of the judge role. Even a clean result allows up to 26% errors, so combos from final decks are also repeated in XMage.
+7. **Trial in the club.** Three decks by the scheme below.
+8. **After the MVP.** Links between sets, other deck types, the "there is something close" answer, mass games, other formats.
 
-### Испытание в клубе
+### Trial in the club
 
-Клуб проверяет не только колоду, но и саму проверку. Поэтому три колоды смотрят на разное:
+The club tests not only the deck but also the check itself. So the three decks look at different things:
 
-- **высокая оценка, известное комбо:** совпадает ли расчёт с живыми партиями;
-- **высокая оценка, мало защиты:** как часто план ломает соперник;
-- **чуть ниже порога:** верно ли выбран порог.
+- **high score, known combo:** whether the calculation matches live games;
+- **high score, little protection:** how often an opponent breaks the plan;
+- **slightly below the threshold:** whether the threshold is chosen correctly.
 
-Пилот видит колоды, но до конца вечера не знает их оценок.
+The pilot sees the decks but does not know their scores until the end of the evening.
 
-После каждой партии записываются:
+After each game the following is recorded:
 
-- собрался ли план и на каком ходу;
-- сколько было муллиганов;
-- причина поражения: мана, не пришли карты, помешал соперник, не хватило силы;
-- карты, которые простояли в руке без дела.
+- whether the plan came together and on which turn;
+- how many mulligans there were;
+- reason for the loss: mana, cards did not arrive, the opponent interfered, not enough power;
+- cards that sat in hand doing nothing.
 
-На 20 партиях погрешность винрейта около ±22 п.п., поэтому вечер в клубе не доказывает силу колоды. Зато журнал показывает, чего не учла проверка. Arena для испытания не подходит: там другой формат, Historic Pauper, и сглаженные стартовые руки в играх до одной победы.
+Over 20 games the win rate error is about ±22 pp, so an evening in the club does not prove the strength of a deck. But the journal shows what the check did not account for. Arena is not suitable for the trial: it has a different format, Historic Pauper, and smoothed starting hands in best-of-one games.
 
-## Риски
+## Risks
 
-Самые опасные ошибки здесь незаметны: система выдаёт плохую колоду с убедительными числами.
+The most dangerous errors here are invisible: the system produces a bad deck with convincing numbers.
 
-| Риск | Почему возможен | Как обнаружить |
+| Risk | Why it is possible | How to detect |
 | --- | --- | --- |
-| Проверка хвалит слабые колоды | Стабильность плана не равна силе | Эталонные колоды с трудными плохими примерами |
-| Система подстраивается под метрики | Оптимизируется только то, что измерено | Закрытый набор колод и попытка намеренно обмануть проверку |
-| Заявлен неверный план | Проверка считает только названный план | Сверка с базой комбо, позже повтор в движке |
-| Комбо выдумано | Статус «не подтверждено» пропускает и ошибки LLM | Показывать статус пользователю, позже проверять движком |
-| Ошибки и пропуски в ролях | Теги ставит сообщество | Доля карт с тегами и ручная выборка |
-| Правило муллигана искажает шанс | Разные правила дают разный итог | Посчитать одну колоду по нескольким правилам |
-| Модель вспоминает, а не находит | Известные колоды есть в её обучении | Тест на вымышленных картах или сетах новее обучения модели |
-| Партии занижают силу комбо | ИИ плохо ведёт сложные планы | Не считать винрейт ИИ главной оценкой |
-| Лицензия Forge | GPL-3.0 может затронуть распространяемое приложение | Запускать отдельной программой, до публикации спросить юриста |
-| Пороги подогнаны под эталоны | Сильных колод мало: успех на 4 из 4 отложенных гарантирует лишь около 47% | По очереди откладывать каждый архетип и считать пороги предварительными |
-| LLM не нужна для известных комбо | Их всего 171, перебор справится сам | Сравнение на этапе 5 |
+| The check praises weak decks | Consistency of a plan is not strength | Reference decks with hard bad examples |
+| The system adapts to the metrics | Only what is measured is optimized | A closed set of decks and a deliberate attempt to fool the check |
+| A wrong plan is claimed | The check computes only the named plan | Comparison with the combo base, later a replay in the engine |
+| The combo is made up | The "not confirmed" status also lets LLM errors through | Show the status to the user, later check with an engine |
+| Errors and gaps in roles | Tags are set by the community | Share of cards with tags and a manual sample |
+| The mulligan rule distorts the chance | Different rules give different results | Compute one deck under several rules |
+| The model recalls rather than finds | Known decks are in its training data | A test on invented cards or sets newer than the model's training |
+| Games understate the strength of combos | AI plays complex plans badly | Do not treat the AI win rate as the main score |
+| Forge license | GPL-3.0 may affect a distributed application | Run as a separate program, ask a lawyer before publishing |
+| Thresholds are fitted to the references | There are few strong decks: success on 4 of 4 set-aside ones guarantees only about 47% | Set aside each archetype in turn and treat the thresholds as preliminary |
+| The LLM is not needed for known combos | There are only 171, a search handles them by itself | Comparison at stage 5 |
 
-### Что не проверено
+### What is not checked
 
-- Доля карт Pauper с тегами ролей.
-- Сколько из 171 комбо Pauper ведут к победе, а не только к бесконечному ресурсу.
-- Работа phase-rs на деле: код прочитан, но не запускался. Смысл показателя 95% тоже не ясен.
-- Скорость XMage и запуск без графики.
-- Код Deep MTG 2, perfect-deck и mtg\_ai\_deck\_builder: прочитаны только README.
-- Условия использования сайтов с деклистами.
-- Пороги 35% и 6 карт взаимодействия: это примеры, а не выведенные значения.
+- The share of Pauper cards with role tags.
+- How many of the 171 Pauper combos lead to a win and not only to an infinite resource.
+- How phase-rs works in practice: the code was read but not run. The meaning of the 95% figure is not clear either.
+- The speed of XMage and running it without graphics.
+- The code of Deep MTG 2, perfect-deck and mtg\_ai\_deck\_builder: only the READMEs were read.
+- Terms of use of sites with decklists.
+- The thresholds of 35% and 6 interaction cards: these are examples, not derived values.
 
-## Приёмка кода
+## Code acceptance
 
-Архитектура заморожена для MVP. Менять её можно, если ошибку показали код или расчёт. Каждый модуль принимается по пяти правилам:
+The architecture is frozen for the MVP. It may be changed if code or a calculation showed an error. Each module is accepted by five rules:
 
-1. **Повторяемость.** Одинаковые данные, запрос и сид дают побайтно одинаковый результат.
-2. **Точная математика.** Без муллигана симулятор совпадает с формулой в пределах 0,2 п.п. на миллионе раздач.
-3. **Ненарушаемые правила.** Каждая выданная колода легальна, в ней ровно 60 карт, соблюдены цвета, типы и число копий. Невозможные запросы отклоняются без вызова LLM.
-4. **Закрытые тесты.** Часть примеров исполнитель не видит до приёмки.
-5. **Одна команда.** Тесты и сравнение этапа 5 запускаются одной командой.
+1. **Repeatability.** The same data, request and seed give a byte-identical result.
+2. **Exact mathematics.** Without mulligan the simulator matches the formula within 0.2 pp on a million deals.
+3. **Unbreakable rules.** Every produced deck is legal, has exactly 60 cards, and respects colors, types and copy counts. Impossible requests are rejected without calling the LLM.
+4. **Closed tests.** The implementer does not see some of the examples before acceptance.
+5. **One command.** Tests and the stage 5 comparison run with one command.
 
-Исполнитель не меняет тесты. Если тест кажется ошибочным, он пишет почему, а решение принимает проверяющий.
+The implementer does not change the tests. If a test seems wrong, they write why, and the reviewer decides.

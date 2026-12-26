@@ -13,7 +13,7 @@ From `report.json`:
 | Pauper pool | 10,987 |
 | Banned in Pauper | 76 |
 | Cards with at least one role from a tag | 4,994 (45.5% of the pool) |
-| Cards with roles from text rules only | 55 (0.5%) |
+| Cards with roles from text rules only | 36 (0.3%) |
 | Nonland cards without a role | 5,716 (52.0% of the pool) |
 | Combos in the input | 136,985 |
 | Combos kept / of them complete | 168 / 139 |
@@ -23,7 +23,7 @@ From `report.json`:
 
 | Role | counterspell | draw | mana_creature | mana_rock | protection | ramp | recursion | removal | sacrifice_outlet | selection | tutor | untap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Cards | 181 | 1232 | 172 | 122 | 297 | 333 | 371 | 2022 | 332 | 492 | 64 | 225 |
+| Cards | 181 | 1232 | 172 | 122 | 297 | 314 | 371 | 2022 | 332 | 492 | 64 | 225 |
 
 - Peak memory of a build: about 155 MB on real data, about 370 MB on a
   synthetic file where all 120,000 combos are kept (limit: 500 MB).
@@ -85,9 +85,9 @@ Other:
 
 - Some tags are wider than the role definitions in the task, and tag roles are
   always assigned: cards with cycling get `draw`, bounce gets `removal`.
-- The `ramp` rule covers lands such as Evolving Wilds. That matches the table
-  (searches for a land, puts it onto the battlefield) but adds no mana.
+- The `ramp` text rule skips cards whose front face is a land: Evolving Wilds
+  replaces itself and adds no mana. A tag can still give such a land the role.
 - Regex rules fail on complex wording. I read samples of the disagreements with
   tags and fixed what I found, but I did not measure precision.
-- The `верно` and `комментарий` columns of `review_sample.csv` are empty: the
+- The `correct` and `comment` columns of `review_sample.csv` are empty: the
   manual review has not been done.

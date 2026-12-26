@@ -233,18 +233,18 @@ def percent(part, whole):
 def report_markdown(report):
     cards, roles, combos = report["cards"], report["roles"], report["combos"]
     pool = cards["pool"]
-    names = lambda values: ", ".join(values) if values else "нет"
+    names = lambda values: ", ".join(values) if values else "none"
     out = [
-        "# Отчёт о сборке", "", "## Карты", "",
-        f"- На входе: {cards['input']}",
-        f"- В пуле Pauper: {pool} ({percent(pool, cards['input'])} входа)",
-        f"- Забанены ({len(cards['banned'])}): {names(cards['banned'])}",
-        "", "## Роли", "",
-        f"- Есть хотя бы одна роль от тега: {roles['by_tag']} ({percent(roles['by_tag'], pool)} пула)",
-        f"- Все роли только от правил: {roles['by_rule_only']} ({percent(roles['by_rule_only'], pool)} пула)",
-        f"- Не земли без ролей: {roles['nonland_without_role']} "
-        f"({percent(roles['nonland_without_role'], pool)} пула)",
-        "", "| Роль | Карт | Доля пула | Тег и правило | Только тег | Только правило |",
+        "# Build report", "", "## Cards", "",
+        f"- Input: {cards['input']}",
+        f"- In the Pauper pool: {pool} ({percent(pool, cards['input'])} of the input)",
+        f"- Banned ({len(cards['banned'])}): {names(cards['banned'])}",
+        "", "## Roles", "",
+        f"- At least one role from a tag: {roles['by_tag']} ({percent(roles['by_tag'], pool)} of the pool)",
+        f"- All roles from rules only: {roles['by_rule_only']} ({percent(roles['by_rule_only'], pool)} of the pool)",
+        f"- Nonland cards without a role: {roles['nonland_without_role']} "
+        f"({percent(roles['nonland_without_role'], pool)} of the pool)",
+        "", "| Role | Cards | Share of the pool | Tag and rule | Tag only | Rule only |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for role in sorted(roles["per_role"]):
@@ -253,20 +253,20 @@ def report_markdown(report):
         out.append(f"| {role} | {count} | {percent(count, pool)} | " + " | ".join(
             f"{versus[k]} ({percent(versus[k], total)})" for k in ("both", "tag_only", "rule_only")) + " |")
     out += [
-        "", "Последние три столбца считаются только по картам, у которых есть роль от тега.",
-        "", f"- Неизвестные имена тегов: {names(roles['unknown_slugs'])}",
-        f"- Незнакомые веса: {names(roles['unknown_weights'])}",
-        "", "## Комбо", "",
-        f"- На входе: {combos['input']}",
-        f"- Принято: {combos['kept']} ({percent(combos['kept'], combos['input'])} входа)",
-        f"- Из них полных (без шаблонов): {combos['complete']} ({percent(combos['complete'], combos['kept'])})",
-        "", "| Причина отказа | Комбо | Доля входа |", "| --- | --- | --- |",
+        "", "The last three columns count only cards that have a role from a tag.",
+        "", f"- Unknown tag names: {names(roles['unknown_slugs'])}",
+        f"- Unknown weights: {names(roles['unknown_weights'])}",
+        "", "## Combos", "",
+        f"- Input: {combos['input']}",
+        f"- Kept: {combos['kept']} ({percent(combos['kept'], combos['input'])} of the input)",
+        f"- Of them complete (no templates): {combos['complete']} ({percent(combos['complete'], combos['kept'])})",
+        "", "| Drop reason | Combos | Share of the input |", "| --- | --- | --- |",
     ]
-    labels = {"status": "статус не OK", "not_pauper": "не Pauper", "commander_only": "только для Commander",
-              "card_not_in_pool": "карты нет в пуле"}
+    labels = {"status": "status is not OK", "not_pauper": "not Pauper", "commander_only": "Commander only",
+              "card_not_in_pool": "card is not in the pool"}
     out += [f"| {labels[r]} | {combos['dropped'][r]} | {percent(combos['dropped'][r], combos['input'])} |"
             for r in DROP_REASONS]
-    out += ["", f"Карты, которых нет в пуле: {names(combos['cards_not_in_pool'])}", ""]
+    out += ["", f"Cards that are not in the pool: {names(combos['cards_not_in_pool'])}", ""]
     return "\n".join(out)
 
 
@@ -282,7 +282,7 @@ def review_sample(cards):
     )
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(["name", "type_line", "text", "roles", "sources", "верно", "комментарий"])
+    writer.writerow(["name", "type_line", "text", "roles", "sources", "correct", "comment"])
     for group, size in zip(groups, SAMPLE_SIZES):
         order = sorted(group, key=lambda c: hashlib.sha256(
             f"{SAMPLE_SEED}:{c['oracle_id']}".encode()).hexdigest())
