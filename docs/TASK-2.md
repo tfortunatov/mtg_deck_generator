@@ -56,7 +56,8 @@ simulate(deck, plan, rule=MODERATE, games=20000, seed=1, first="both", horizon=N
 | `selection` | looks at the top `looks` cards and takes one card named in `finds`; `finds=None` means any card |
 | `blank` | everything else, never cast |
 
-`colors` is a string such as `"G"`, `"GW"`, or `"C"` for colorless. An unknown `kind` is a `ValueError`.
+`colors` is a string such as `"G"`, `"GW"`, or `"C"` for colorless. Colorless is not a color: a `"C"` source has zero
+colors wherever sources or lands are ordered by their number of colors, and `{C}` is never a missing color. An unknown `kind` is a `ValueError`.
 
 ### Costs
 

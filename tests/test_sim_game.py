@@ -68,6 +68,12 @@ def test_land_choice_covers_missing_colors():
     assert r.on_time and "Plains" in [n for t, n in r.log if t <= 3]
 
 
+def test_colorless_land_comes_after_a_colored_one():
+    ash = SimCard("Ash", "land", colors="C")
+    r = play([ANY, ash, FOREST, GUARD, GOND, X, X])
+    assert r.log[:3] == ((1, "Any Land"), (2, "Forest"), (3, "Ash"))
+
+
 def test_tutor_finds_the_missing_piece():
     r = play([ANY, ANY, ANY, ANY, ANY, GUARD, PILGRIM], plan=PLAN_45)
     assert r.on_time and (3, "Pilgrim") in r.log and (4, "Guard") in r.log and (5, "Gond") in r.log

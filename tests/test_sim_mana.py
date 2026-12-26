@@ -27,6 +27,7 @@ def test_can_pay(cost, sources, ok):
 def test_payment_keeps_flexible_sources():
     assert pay("{1}", ["GW", "G", "W"]) == (1,)
     assert pay("{1}{W}", ["GW", "G", "G"]) == (0, 1)
+    assert pay("{1}", ["G", "C"]) == (1,)  # colorless is not a color, so it is spent first
     assert pay("{W}", ["G"]) is None
 
 
