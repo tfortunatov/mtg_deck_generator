@@ -6,9 +6,10 @@ and deterministic code check how realistic that plan is.
 
 ## Status
 
-Only module 1, data loading, exists. It builds a snapshot of the Pauper card
-pool, card roles and known combos. Probability checks, deck fitting and the
-model are not written yet.
+Module 1, data loading, builds a snapshot of the Pauper card pool, card roles
+and known combos. Module 2, `deckgen.sim`, is a goldfish simulator that tells
+how often a combo plan is ready on time. It works on simplified cards: turning
+real cards into them, deck fitting and the model are not written yet.
 
 The tasks and the architecture are in [docs/](docs/). Decisions,
 results on real data and open doubts are in [NOTES.md](NOTES.md).

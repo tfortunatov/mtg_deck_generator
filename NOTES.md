@@ -91,3 +91,47 @@ Other:
   tags and fixed what I found, but I did not measure precision.
 - The `correct` and `comment` columns of `review_sample.csv` are empty: the
   manual review has not been done.
+
+# Module 2 notes
+
+The simulator is in `deckgen/sim`, standard library only. All tests pass
+unchanged.
+
+## Decisions
+
+The task left these open:
+
+- `horizon` earlier than the turn of the last step is a `ValueError`: a game
+  could be lost without a failure reason.
+- A plan step that names a land or a blank is a `ValueError`. A step may name a
+  tutor, selection card or mana creature; casting it has the usual effect.
+- Any cast of the next step's card completes that step, whichever rule cast it.
+  A cast of a later step's card completes nothing.
+- Also `ValueError`: two different cards with one name, unknown colors, negative
+  `looks`, a deck under 7 cards, plan turns below 1, `max_mulligans` outside
+  0..7, `games` below 1, an unknown `first`, `run_game` running out of orders.
+- `C` is not a color: it does not count in "most" or "fewest colors", and `{C}`
+  is never a missing color.
+- When selection sees several candidates of one group (two tutors, two lands),
+  it takes the topmost.
+- A finder is cast when `finds` covers a missing card, even if the library no
+  longer holds that card: the player is not assumed to know.
+- On the bottom, the n copies of a core card in hand serve the first n steps
+  with that name; "needed last" compares the n-th of those steps.
+
+## Doubts
+
+- Rules 3, 4 and 6 also cast a mana creature or finder that a later plan step
+  names. The card is then gone and the step reports `missing`. Holding such
+  cards back would be better play, but the task does not say so.
+- A tapped land is preferred whenever no land helps, even if the mana would be
+  needed later in the same turn after a draw from selection. This follows the
+  land rule as written.
+- "Finder is in time" ignores lands, colors and mana creatures, as specified,
+  so it keeps some hands that cannot work.
+
+## Speed
+
+On one core (Windows 11, Python 3.12), 20,000 games of a 60-card deck with
+tutors and mana creatures run at 8,000 to 11,000 games per second, selection
+cards included. The target is 3,000. Payment checks are cached.
