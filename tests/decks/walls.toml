@@ -1,0 +1,45 @@
+# EriqueSouza, Pauper Premium 14, 2026-03-01
+# https://mtgdecks.net/Pauper/walls-combo-decklist-by-eriquesouza-2832125
+name = "Walls Combo"
+
+[main]
+"Forest" = 13
+"Saruli Caretaker" = 4
+"Quirion Ranger" = 4
+"Orochi Leafcaller" = 2
+"Llanowar Elves" = 3
+"Overgrown Battlement" = 4
+"Beastrider Vanguard" = 2
+"Shire Scarecrow" = 2
+"Sunscape Familiar" = 2
+"Wall of Roots" = 1
+"Valakut Invoker" = 2
+"Axebane Guardian" = 4
+"Drift of Phantasms" = 4
+"Tuktuk Rubblefort" = 1
+"Galvanic Alchemist" = 1
+"Reaping the Graves" = 1
+"Winding Way" = 4
+"Lead the Stampede" = 4
+"Freed from the Real" = 2
+
+[[plan]]
+turn = 3
+cards = ["Axebane Guardian"]
+
+# Freed from the Real makes unlimited mana only with a second defender.
+[[plan]]
+turn = 4
+cards = ["Overgrown Battlement", "Saruli Caretaker", "Wall of Roots", "Tuktuk Rubblefort", "Shire Scarecrow", "Sunscape Familiar"]
+needs = []
+support = true
+
+[[plan]]
+turn = 4
+cards = ["Freed from the Real"]
+wait = true
+unlimited = true
+
+[[plan]]
+turn = 4
+cards = ["Valakut Invoker"]

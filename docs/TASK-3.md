@@ -5,7 +5,8 @@ more. Walls plays Freed from the Real *or* Galvanic Alchemist. Moggwarts casts i
 mana wins nothing without a card that spends it. This task extends plans and selection cards to cover that.
 
 **Done when** `python -m pytest` passes on Windows and Linux. All tests of task 2 pass unchanged: a plan that uses none
-of the new fields plays exactly as before.
+of the new fields plays exactly as before. One exception: a mana creature that a step names no longer counts as a piece
+for mulligans.
 
 Everything in TASK-2.md stays in force, including the rules of work. This file lists only what changes. Hidden tests
 again compare random games move by move. If something is ambiguous, choose, and write it down in `NOTES.md`.

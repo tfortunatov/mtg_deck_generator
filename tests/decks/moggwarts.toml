@@ -1,0 +1,42 @@
+# https://mtg.cardsrealm.com/en-bz/decks/kogp-moggwarts, 2026-05-09
+name = "Moggwarts"
+
+[main]
+"Rakdos Carnarium" = 3
+"Vault of Whispers" = 4
+"Swamp" = 2
+"Mountain" = 6
+"Khalni Garden" = 2
+"Bojuka Bog" = 2
+"Krark-Clan Shaman" = 1
+"Skirk Prospector" = 4
+"Putrid Goblin" = 4
+"Dark-Dweller Oracle" = 1
+"Goblin Matron" = 4
+"Stormshriek Feral" = 1
+"Ichor Wellspring" = 4
+"Makeshift Munitions" = 1
+"Duress" = 4
+"Unearth" = 4
+"Toxin Analysis" = 2
+"Eviscerator's Insight" = 3
+"Fanatical Offering" = 4
+"First Day of Class" = 4
+
+[[plan]]
+turn = 4
+cards = ["Skirk Prospector"]
+
+[[plan]]
+turn = 4
+cards = ["Putrid Goblin"]
+needs = []
+
+[[plan]]
+turn = 5
+cards = ["First Day of Class"]
+unlimited = true
+
+[[plan]]
+turn = 5
+cards = ["Makeshift Munitions", "Dark-Dweller Oracle"]
