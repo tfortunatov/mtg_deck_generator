@@ -8,8 +8,10 @@ and deterministic code check how realistic that plan is.
 
 Module 1, data loading, builds a snapshot of the Pauper card pool, card roles
 and known combos. Module 2, `deckgen.sim`, is a goldfish simulator that tells
-how often a combo plan is ready on time. It works on simplified cards: turning
-real cards into them, deck fitting and the model are not written yet.
+how often a combo plan is ready on time. A plan step can name cards that replace
+each other, depend on some earlier steps only, and make mana unlimited. The
+simulator works on simplified cards: turning real cards into them, deck fitting
+and the model are not written yet.
 
 The tasks and the architecture are in [docs/](docs/). Decisions,
 results on real data and open doubts are in [NOTES.md](NOTES.md).

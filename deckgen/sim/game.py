@@ -28,18 +28,31 @@ class Plan:
         for card in deck:
             if self.cards.setdefault(card.name, card) != card:
                 raise ValueError(f"two different cards are named {card.name!r}")
-        self.need = {}  # name -> indices of the steps that cast it
+        self.names = []     # per step: its names that are in the deck
+        self.needs = []     # per step: indices of the steps that must be cast first
+        self.cheapest = []  # per step: its card with the lowest mana value, then name
+        self.owner = {}     # name -> indices of the steps it belongs to, in plan order
         previous = 1
         for i, step in enumerate(self.steps):
             if step.turn < previous:
                 raise ValueError("plan turns must start at 1 or later and must not decrease")
             previous = step.turn
-            card = self.cards.get(step.card)
-            if card is None:
-                raise ValueError(f"plan card {step.card!r} is not in the deck")
-            if card.kind in ("land", "blank"):
-                raise ValueError(f"plan card {step.card!r} is a {card.kind}, which is never cast")
-            self.need.setdefault(step.card, []).append(i)
+            written = (step.card,) if isinstance(step.card, str) else step.card
+            names = frozenset(name for name in written if name in self.cards)
+            if not names:
+                raise ValueError(f"plan step {i}: none of its cards {written!r} is in the deck")
+            if any(names & other and names != other for other in self.names):
+                raise ValueError(f"plan step {i} shares only some of its cards with an earlier step")
+            for name in sorted(names):
+                if self.cards[name].kind in ("land", "blank"):
+                    raise ValueError(f"plan card {name!r} is a {self.cards[name].kind}, which is never cast")
+                self.owner.setdefault(name, []).append(i)
+            needs = tuple(range(i)) if step.needs is None else step.needs
+            if any(j not in range(i) for j in needs):
+                raise ValueError(f"plan step {i}: needs must list earlier steps, not {step.needs!r}")
+            self.names.append(names)
+            self.needs.append(needs)
+            self.cheapest.append(min((self.cards[n] for n in names), key=lambda c: (c.mv, c.name)))
         self.horizon = previous if horizon is None else horizon
         if self.horizon < previous:
             raise ValueError("horizon is before the turn of the last step")
@@ -48,7 +61,7 @@ class Plan:
     def in_time(self, finder):
         result = self._in_time.get(finder.name)
         if result is None:
-            result = self._in_time[finder.name] = in_time(finder, self.steps, self.cards)
+            result = self._in_time[finder.name] = in_time(finder, self)
         return result
 
 
@@ -62,7 +75,9 @@ class _Game:
         self.board = []       # lands and mana creatures in the order they came into play
         self.available = []   # colors of the unused sources, in the same order
         self.working = []     # colors of all sources that could work this turn
-        self.done = 0         # plan steps cast
+        self.cast_on = [None] * len(plan.steps)  # the turn each step was cast
+        self.steps_left = len(plan.steps)
+        self.unlimited = False
         self.turn = 0
         self.land_played = False
         self.log = []
@@ -71,35 +86,54 @@ class _Game:
         self.turn, self.land_played = turn, False
         self.working = [card.colors for card in self.board]
         self.available = list(self.working)
-        if draw and self.library:
+        if draw:
+            self.draw()
+
+    def draw(self):
+        if self.library:
             self.hand.append(self.library.pop(0))
 
     def complete(self):
-        return self.done == len(self.plan.steps)
+        return not self.steps_left
 
-    def next_step(self):
-        """The index in hand of the next step's card, or None."""
-        name = self.plan.steps[self.done].card
-        for i, card in enumerate(self.hand):
-            if card.name == name:
-                return i
+    def is_open(self, i):
+        if self.cast_on[i] is not None:
+            return False
+        latest = self.turn - 1 if self.plan.steps[i].wait else self.turn
+        for j in self.plan.needs[i]:
+            if self.cast_on[j] is None or self.cast_on[j] > latest:
+                return False
+        return True
+
+    def next_step_card(self):
+        """(step, index in hand) for the first open step with a payable card, or None."""
+        for i, names in enumerate(self.plan.names):
+            if self.is_open(i):
+                fitting = [k for k, c in enumerate(self.hand) if c.name in names and self.payable(c)]
+                if fitting:
+                    return i, min(fitting, key=lambda k: (self.hand[k].mv, self.hand[k].name))
         return None
 
     def missing(self):
-        """Step cards not in hand, in plan order; two steps need two copies."""
-        held = {}
+        """Steps with no card left for them in hand, in plan order."""
+        owner = self.plan.owner
+        held = {}  # first step of a set of names -> cards of that set in hand
         for card in self.hand:
-            held[card.name] = held.get(card.name, 0) + 1
+            steps = owner.get(card.name)
+            if steps:
+                held[steps[0]] = held.get(steps[0], 0) + 1
         missing = []
-        for step in self.plan.steps[self.done:]:
-            if held.get(step.card):
-                held[step.card] -= 1
-            else:
-                missing.append(step.card)
+        for i, names in enumerate(self.plan.names):
+            if self.cast_on[i] is None:
+                first = owner[next(iter(names))][0]
+                if held.get(first):
+                    held[first] -= 1
+                else:
+                    missing.append(i)
         return missing
 
     def payable(self, card):
-        return card.mv <= len(self.available) and can_pay(card.cost, self.available)
+        return self.unlimited or (card.mv <= len(self.available) and can_pay(card.cost, self.available))
 
     # ------------------------------------------------------------- the rules
 
@@ -107,19 +141,19 @@ class _Game:
         """Apply the first rule that applies. False when none does."""
         if not self.land_played and self.play_land():
             return True
-        index = self.next_step()
-        ready = index is not None and self.payable(self.hand[index])
-        if ready and self.plan.steps[self.done].turn <= self.turn:
-            return self.cast(index)
+        # Turns never decrease, so if any open step with a payable card is due, the first one is.
+        ready = self.next_step_card()
+        if ready and self.plan.steps[ready[0]].turn <= self.turn:
+            return self.cast(ready[1])
         if self.turn <= 2 and self.cast_cheapest(lambda c: c.kind == "mana_creature"):
             return True
         if any(c.kind in FINDERS for c in self.hand):
-            missing = self.missing()
+            missing = [self.plan.names[i] for i in self.missing()]
             if missing and self.cast_cheapest(
-                    lambda c: c.kind in FINDERS and any(c.can_find(name) for name in missing)):
+                    lambda c: c.kind in FINDERS and any(c.covers(names) for names in missing)):
                 return True
         if ready:
-            return self.cast(index)
+            return self.cast(ready[1])
         return self.cast_cheapest(lambda c: c.kind == "mana_creature")
 
     def cast_cheapest(self, wanted):
@@ -147,7 +181,7 @@ class _Game:
 
     def choose_land(self, lands):
         spells = [c for c in self.hand if c.kind not in ("land", "blank")]
-        stuck = [c for c in spells if not can_pay(c.cost, self.available)]
+        stuck = [] if self.unlimited else [c for c in spells if not can_pay(c.cost, self.available)]
 
         def helps(land):
             return not land.tapped and any(can_pay(c.cost, self.available + [land.colors]) for c in stuck)
@@ -155,12 +189,14 @@ class _Game:
         choice = ([i for i in lands if helps(self.hand[i])]
                   or [i for i in lands if self.hand[i].tapped]
                   or lands)
-        in_play = set().union(*(set(c.colors) for c in self.board))
         missing = set()
-        for card in [self.plan.cards[s.card] for s in self.plan.steps[self.done:]] + spells:
-            for pip in parse_cost(card.cost)[1]:
-                if pip != "C" and not in_play.intersection(pip):
-                    missing.update(pip)
+        if not self.unlimited:
+            in_play = set().union(*(set(c.colors) for c in self.board))
+            planned = [card for card, turn in zip(self.plan.cheapest, self.cast_on) if turn is None]
+            for card in planned + spells:
+                for pip in parse_cost(card.cost)[1]:
+                    if pip != "C" and not in_play.intersection(pip):
+                        missing.update(pip)
 
         def preference(i):
             land = self.hand[i]
@@ -170,11 +206,11 @@ class _Game:
 
     def cast(self, index):
         card = self.hand.pop(index)
-        for i in reversed(pay(card.cost, self.available)):
-            del self.available[i]
+        if not self.unlimited:
+            for i in reversed(pay(card.cost, self.available)):
+                del self.available[i]
         self.log.append((self.turn, card.name))
-        if card.name == self.plan.steps[self.done].card:
-            self.done += 1
+        self.complete_step(card.name)
         if card.kind == "mana_creature":
             self.board.append(card)
         elif card.kind == "tutor":
@@ -182,6 +218,15 @@ class _Game:
         elif card.kind == "selection":
             self.select(card)
         return True
+
+    def complete_step(self, name):
+        """A cast completes the first open step the card belongs to, if there is one."""
+        for i in self.plan.owner.get(name, ()):
+            if self.is_open(i):
+                self.cast_on[i] = self.turn
+                self.steps_left -= 1
+                self.unlimited = self.unlimited or self.plan.steps[i].unlimited
+                return
 
     def take(self, cards, wanted):
         """Move the topmost wanted card of `cards` to the hand."""
@@ -192,32 +237,57 @@ class _Game:
         return False
 
     def search(self, tutor):
-        for name in self.missing():
-            if tutor.can_find(name) and self.take(self.library, lambda c: c.name == name):
+        for i in self.missing():
+            names = self.plan.names[i]
+            found = [c for c in self.library if c.name in names and tutor.can_find(c.name)]
+            if found:
+                best = min(found, key=lambda c: (c.mv, c.name)).name
+                self.take(self.library, lambda c: c.name == best)
                 break
         self.reshuffle(self.library)
 
     def select(self, selection):
         top = self.library[:selection.looks]
         del self.library[:selection.looks]
-        missing = self.missing()
-        allowed = lambda c: selection.can_find(c.name)
-        found = any(selection.can_find(name) and self.take(top, lambda c: c.name == name) for name in missing)
-        if not found:
-            found = self.take(top, lambda c: c.kind == "tutor" and allowed(c)
-                              and any(c.can_find(name) for name in missing))
-        if not found and not any(c.kind == "land" for c in self.hand):
-            self.take(top, lambda c: c.kind == "land" and allowed(c))
+        for _ in range(selection.takes):
+            if not self.select_one(selection, top):
+                break
         self.library.extend(top)
+        for _ in range(selection.draws):
+            self.draw()
 
-    def failure_reason(self):
-        card = self.plan.cards[self.plan.steps[self.done].card]
-        if self.next_step() is None:
-            return f"missing:{card.name}"
-        if len(self.working) < card.mv:
-            return "mana"
-        if not can_pay(card.cost, self.working):
-            return "color"
+    def select_one(self, selection, top):
+        """Take one card of `top` to the hand. False if nothing fits."""
+        missing = [self.plan.names[i] for i in self.missing()]
+        allowed = lambda c: selection.can_find(c.name)
+        if any(self.take(top, lambda c: c.name in names and allowed(c)) for names in missing):
+            return True
+        if self.take(top, lambda c: c.kind == "tutor" and allowed(c)
+                     and any(c.covers(names) for names in missing)):
+            return True
+        if any(c.kind == "land" for c in self.hand):
+            return False
+        return self.take(top, lambda c: c.kind == "land" and allowed(c))
+
+    def overdue_step(self):
+        """The first step in plan order that should have been cast by now, or None."""
+        for i, step in enumerate(self.plan.steps):
+            if self.cast_on[i] is None and step.turn <= self.turn:
+                return i
+        return None
+
+    def failure_reason(self, i):
+        cards = [c for c in self.hand if c.name in self.plan.names[i]]
+        if not cards:
+            written = self.plan.steps[i].card
+            return "missing:" + (written if isinstance(written, str) else "|".join(written))
+        if not self.is_open(i):
+            return "wait"
+        if not self.unlimited:
+            if len(self.working) < min(c.mv for c in cards):
+                return "mana"
+            if not any(can_pay(c.cost, self.working) for c in cards):
+                return "color"
         return "tempo"
 
 
@@ -242,8 +312,10 @@ def play_game(plan, next_order, rule, on_the_play, reshuffle):
         if game.complete():
             completed = turn
             break
-        if failure is None and plan.steps[game.done].turn <= turn:
-            failure = game.failure_reason()
+        if failure is None:
+            overdue = game.overdue_step()
+            if overdue is not None:
+                failure = game.failure_reason(overdue)
     return GameResult(failure is None, completed, mulligans, failure, tuple(game.log))
 
 

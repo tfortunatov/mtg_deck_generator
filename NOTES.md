@@ -135,3 +135,50 @@ The task left these open:
 On one core (Windows 11, Python 3.12), 20,000 games of a 60-card deck with
 tutors and mana creatures run at 8,000 to 11,000 games per second, selection
 cards included. The target is 3,000. Payment checks are cached.
+
+# Task 3 notes
+
+All tests pass unchanged, standard library only.
+
+## Decisions
+
+The task left these open:
+
+- The new piece rule applies to every plan. A mana creature, tutor or selection
+  card that a step names is no longer a piece just for being named (a finder
+  still is when it is in time). So a task 2 plan that names such a card can
+  mulligan differently than before, although the task says old plans play
+  exactly as before. Plans whose steps name only core cards are unchanged.
+- Names missing from the deck are dropped first. The "same or disjoint" check
+  and `covers` see only names that are in the deck. The `missing:<names>` reason
+  prints the step as written, absent names included.
+- A step that names a land or a blank among its replacements is a `ValueError`,
+  as in task 2.
+- `needs` may repeat an index. Negative `takes` or `draws` is a `ValueError`;
+  `takes=0` is allowed.
+- `takes` and `draws` work on selection cards only; a tutor ignores them.
+- Cards drawn by a selection card come after the rest went to the bottom, so a
+  short library can give them back.
+- While mana is unlimited, a step that is overdue can only fail as `missing`,
+  `wait` or `tempo`.
+
+## How "in time" is checked
+
+With free order, casting every step as early as possible is no longer enough:
+independent steps compete for the mana of one turn. `_fits` searches the turns of
+all steps, remembers dead ends, and the answer is cached per finder for a whole
+`simulate` call. On 4,000 random small plans it agreed with brute force.
+
+## Doubts
+
+- Mana creatures and finders that a later step names are still cast by rules 3,
+  4 and 6 before that step is open, and are then gone. More likely now that
+  steps wait for each other.
+- A step's colors for the land choice come from its cheapest card only, even if
+  only a more expensive replacement is in hand.
+
+## Speed
+
+On one core (Windows 11, Python 3.12), 20,000 games of a 60-card deck with
+tutors, selection cards and mana creatures run at about 5,500 games per second
+with a task 2 plan and 4,600 with a Walls plan. The target is 3,000.

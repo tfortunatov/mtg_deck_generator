@@ -2,27 +2,56 @@
 from .model import FINDERS
 
 
-def in_time(finder, steps, cards):
-    """Can the finder find some step and the whole plan still be on time on a perfect curve?"""
+def in_time(finder, plan):
+    """Can the finder find some step and the whole plan still be on time on a perfect curve?
+
+    `plan` is the prepared plan. Turn t gives t mana.
+    """
+    costs, behind = [], []  # per step: the mana it counts with; is it behind an unlimited step
+    for i, card in enumerate(plan.cheapest):
+        behind.append(any(plan.steps[j].unlimited or behind[j] for j in plan.needs[i]))
+        costs.append(0 if behind[i] else card.mv)
     return any(
-        finder.can_find(step.card) and any(
-            _fits(finder.mv, turn, found, steps, cards) for turn in range(max(1, finder.mv), step.turn + 1))
-        for found, step in enumerate(steps))
+        finder.covers(names) and any(
+            _fits(plan, costs, finder.mv, turn, found)
+            for turn in range(max(1, finder.mv), plan.steps[found].turn + 1))
+        for found, names in enumerate(plan.names))
 
 
-def _fits(finder_cost, finder_turn, found, steps, cards):
-    """Turn t gives t mana. Every step is placed as early as possible, which is optimal."""
-    turn, spent = 1, 0
-    for i, step in enumerate(steps):
-        if i == found and turn < finder_turn:
-            turn, spent = finder_turn, 0
-        cost = cards[step.card].mv
-        while turn <= step.turn and spent + cost > turn - (finder_cost if turn == finder_turn else 0):
-            turn, spent = turn + 1, 0
-        if turn > step.turn:
+def _fits(plan, costs, finder_cost, finder_turn, found):
+    """Search for turns for all steps, given the finder's turn and the step it finds."""
+    steps = plan.steps
+    free = list(range(steps[-1].turn + 1))  # mana left on each turn
+    free[finder_turn] -= finder_cost
+    turns, failed = [], set()
+
+    def earliest(k):
+        """The first turn step k can have, as far as the steps already placed say."""
+        first = max([1] + [turns[j] + steps[k].wait for j in plan.needs[k] if j < len(turns)])
+        return max(first, finder_turn) if k == found else first
+
+    def place():
+        i = len(turns)
+        if i == len(steps):
+            return True
+        state = tuple(free), tuple(earliest(k) for k in range(i, len(steps)))
+        if state in failed:
             return False
-        spent += cost
-    return True
+        for turn in range(earliest(i), steps[i].turn + 1):
+            if costs[i] <= free[turn]:
+                free[turn] -= costs[i]
+                turns.append(turn)
+                fits = place()
+                turns.pop()
+                free[turn] += costs[i]
+                if fits:
+                    return True
+                if not costs[i]:
+                    break  # a step that costs nothing is best placed as early as possible
+        failed.add(state)
+        return False
+
+    return place()
 
 
 def keep(hand, taken, rule, game):
@@ -35,7 +64,8 @@ def keep(hand, taken, rule, game):
         return False
     if taken > rule.need_piece_until:
         return True
-    return any(c.name in game.need or (c.kind in FINDERS and game.in_time(c)) for c in hand)
+    return any((c.kind == "core" and c.name in game.owner) or (c.kind in FINDERS and game.in_time(c))
+               for c in hand)
 
 
 def _by_cost(card):
@@ -60,10 +90,14 @@ def bottom_card(hand, game):
     creatures, selections = kinds.get("mana_creature", []), kinds.get("selection", [])
     if blanks:
         return best(blanks)
-    copies = {}
+    copies = {}  # first step of a set of names -> core cards of that set in hand
     for i in cores:
-        copies[hand[i].name] = copies.get(hand[i].name, 0) + 1
-    surplus = [i for i in cores if copies[hand[i].name] > len(game.need.get(hand[i].name, ()))]
+        steps = game.owner.get(hand[i].name)
+        if steps:
+            copies[steps[0]] = copies.get(steps[0], 0) + 1
+    surplus = [i for i in cores
+               if hand[i].name not in game.owner
+               or copies[game.owner[hand[i].name][0]] > len(game.owner[hand[i].name])]
     if surplus:
         return best(surplus)
     if len(tutors) >= 2:
@@ -80,6 +114,11 @@ def bottom_card(hand, game):
     if len(lands) > 2:
         return best(lands, _land_order)
     if cores:
-        # The n copies of a name serve its first n steps; drop the one whose step is latest.
-        return max(cores, key=lambda i: game.need[hand[i].name][copies[hand[i].name] - 1])
+        # The n cards of a set serve its first n steps; take the set whose n-th step is latest.
+        def last_step(i):
+            steps = game.owner[hand[i].name]
+            return steps[copies[steps[0]] - 1]
+
+        latest = max(map(last_step, cores))
+        return best([i for i in cores if last_step(i) == latest])
     return best(lands, _land_order)

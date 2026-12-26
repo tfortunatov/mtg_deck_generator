@@ -1,4 +1,4 @@
-"""Goldfish simulator: how often a combo plan is ready on time (docs/TASK-2.md)."""
+"""Goldfish simulator: how often a combo plan is ready on time (docs/TASK-2.md, docs/TASK-3.md)."""
 from .game import GameResult, run_game
 from .mana import can_pay, mana_value, pay
 from .model import AGGRESSIVE, MODERATE, MulliganRule, SimCard, Step

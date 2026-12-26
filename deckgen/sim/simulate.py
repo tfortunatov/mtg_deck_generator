@@ -10,7 +10,7 @@ FIRST = ("play", "draw", "both")
 
 def _card_key(card):
     finds = (0, ()) if card.finds is None else (1, tuple(sorted(card.finds)))
-    return card.name, card.kind, card.cost, card.colors, card.tapped, finds, card.looks
+    return card.name, card.kind, card.cost, card.colors, card.tapped, finds, card.looks, card.takes, card.draws
 
 
 def simulate(deck, plan, rule=MODERATE, games=20000, seed=1, first="both", horizon=None):
