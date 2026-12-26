@@ -10,8 +10,10 @@ Module 1, data loading, builds a snapshot of the Pauper card pool, card roles
 and known combos. Module 2, `deckgen.sim`, is a goldfish simulator that tells
 how often a combo plan is ready on time. A plan step can name cards that replace
 each other, depend on some earlier steps only, and make mana unlimited. The
-simulator works on simplified cards: turning real cards into them, deck fitting
-and the model are not written yet.
+`goldfish` command turns the real cards of a deck list into simplified ones and
+reports how often its plan works. It never overestimates: a card it cannot read
+does nothing and is listed as ignored. Deck fitting and the model are not
+written yet.
 
 The tasks and the architecture are in [docs/](docs/). Decisions,
 results on real data and open doubts are in [NOTES.md](NOTES.md).
@@ -31,6 +33,7 @@ python -m pytest
 python -m deckgen download --raw data/raw
 python -m deckgen build --raw data/raw --out data/snapshot
 python -m deckgen tags --raw data/raw untap
+python -m deckgen goldfish tests/decks/walls.toml --snapshot data/snapshot [--games 20000] [--seed 1] [--json]
 ```
 
 - `download` fetches the Scryfall bulk files and the Commander Spellbook combos.
@@ -38,6 +41,10 @@ python -m deckgen tags --raw data/raw untap
   `report.json`, `report.md` and `review_sample.csv`. The same input files give
   byte-identical output.
 - `tags` searches tag names and aliases and counts the Pauper cards under each.
+- `goldfish` reads a deck file with a plan (examples in `tests/decks/`, format in
+  [docs/TASK-4.md](docs/TASK-4.md)) and prints the best mulligan rule, the chance
+  by turn, the main reasons of failure and what was simplified or ignored. It
+  exits with 1 if the deck has problems.
 
 Downloaded data and snapshots stay local: `data/` is not committed.
 

@@ -211,8 +211,8 @@ class _Game:
                 del self.available[i]
         self.log.append((self.turn, card.name))
         self.complete_step(card.name)
-        if card.kind == "mana_creature":
-            self.board.append(card)
+        if card.kind == "mana_creature" or (card.kind == "core" and card.colors):
+            self.board.append(card)  # a mana source from the next turn
         elif card.kind == "tutor":
             self.search(card)
         elif card.kind == "selection":

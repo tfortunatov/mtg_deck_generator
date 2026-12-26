@@ -1,11 +1,14 @@
-"""Commands: download, build, tags."""
+"""Commands: download, build, tags, goldfish."""
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from .build import build, load_cards
 from .download import download
+from .goldfish import format_report, goldfish, load_deck
 from .roles import Tags
+from .snapshot import load_snapshot
 from .sources import CARDS_FILE, TAGS_FILE
 
 DEFAULT_ROLES = Path(__file__).resolve().parent.parent / "config" / "roles.toml"
@@ -43,6 +46,12 @@ def main(argv=None):
             command.add_argument("--roles", default=DEFAULT_ROLES, help="roles file")
         if name == "tags":
             command.add_argument("query", help="substring of slug, label or aliases")
+    command = commands.add_parser("goldfish")
+    command.add_argument("deck", help="deck file with a plan (TOML)")
+    command.add_argument("--snapshot", default="data/snapshot", help="snapshot directory")
+    command.add_argument("--games", type=int, default=20000)
+    command.add_argument("--seed", type=int, default=1)
+    command.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args(argv)
 
     try:
@@ -55,6 +64,15 @@ def main(argv=None):
             unknown = report["roles"]["unknown_slugs"]
             if unknown:
                 print("Unknown tag names: " + ", ".join(unknown))
+        elif args.command == "goldfish":
+            result = goldfish(load_deck(args.deck), load_snapshot(args.snapshot), args.games, args.seed)
+            if args.json:
+                print(json.dumps(result, indent=2, ensure_ascii=False))
+            elif result["problems"]:
+                print("\n".join([result["name"], *result["problems"]]))
+            else:
+                print(format_report(result))
+            return 1 if result["problems"] else 0
         else:
             for count, slug, label in search_tags(args.raw, args.query):
                 print(f"{count:6}  {slug}  ({label})")

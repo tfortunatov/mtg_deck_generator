@@ -182,3 +182,133 @@ all steps, remembers dead ends, and the answer is cached per finder for a whole
 On one core (Windows 11, Python 3.12), 20,000 games of a 60-card deck with
 tutors, selection cards and mana creatures run at about 5,500 games per second
 with a task 2 plan and 4,600 with a Walls plan. The target is 3,000.
+
+# Task 4 notes
+
+All tests pass, standard library only. The translator is `deckgen/sim/translate.py`,
+deck files and the result are in `deckgen/goldfish.py`.
+
+## Decisions
+
+The task left these open:
+
+- "When this card enters" (the card named itself, after the replacement) counts
+  as "enters", like "When this creature enters".
+- A blank keeps its mana cost if it parses. It only affects which blank goes to
+  the bottom first.
+- A tutor or selection wording: the first line that fits wins. A line that looks
+  at or reveals the top of the library and fits no row makes the card a blank,
+  even if another line draws.
+- A search for just "a card" has no filter, so the card is a blank.
+- "target opponent or planeswalker" counts as `target opponent`.
+- Multi-face cards: filters use the colors and keywords of the front face, so
+  the other face never widens `finds`. Mana value is the one in the snapshot,
+  which is the real rules value (both halves of a split card).
+- `all_creature_types` excludes the subtypes the task lists, and `Wastes` with
+  the basic land types. Other noncreature subtypes (Food, Gate, Vehicle) still
+  match, as the task lists the exceptions.
+- A plan step that names a land stops with an error from the simulator, as in
+  tasks 2 and 3. `check_deck` does not list it.
+
+## Doubts
+
+The wordings are followed as written, but these read too kindly:
+
+- Everflowing Chalice ("`{C}` for each charge counter") is a mana source even
+  when cast for `{0}`. Powerstone Shard is similar.
+- A card like Sphinx's Approach or Tragic Lesson draws without any of its
+  drawbacks. Discards are reported, other costs are not.
+- "When this creature / artifact enters" leaves out Auras, Equipment and
+  Vehicles. This errs on the safe side.
+
+## Suggested wordings
+
+Not added; each would need a rule in a task:
+
+- `As an additional cost ... sacrifice` with a draw (Fanatical Offering,
+  Eviscerator's Insight): needs a model of what is sacrificed.
+- Cycling and landcycling: now invisible, they are in reminder text.
+- "Draw three cards, then put two cards from your hand on top" (Brainstorm).
+- Sacrifice mana (Skirk Prospector) and "{1}: Add one mana" filters (Shire
+  Scarecrow).
+- "Untap" effects, so that a support step is not needed to describe the combo.
+
+## Example decks on real data
+
+Snapshot of 2026-12-25, 20,000 games, seed 1.
+
+```
+Walls Combo
+
+Best mulligan rule: moderate (keep hands by their lands, look for a combo piece in the first one)
+Plan on time: 8.0% (+/- 0.2%, 20000 games)
+
+Plan complete by turn:
+  turn 1: 0.0%
+  turn 2: 0.0%
+  turn 3: 0.2%
+  turn 4: 8.0%
+  turn 5: 20.8%
+  turn 6: 31.4%
+  turn 7: 39.8%
+
+Main reasons of failure (share of all games):
+  35.9%  no card in hand: Axebane Guardian
+  24.3%  no card in hand: Freed from the Real
+  17.6%  the mana was spent elsewhere
+  7.4%  not enough mana
+  3.3%  no card in hand: Valakut Invoker
+
+Simplified:
+  Axebane Guardian: makes more than one mana, counted as one
+  Overgrown Battlement: makes more than one mana, counted as one
+  Saruli Caretaker: needs another untapped creature, assumed to be there
+  Winding Way: always chooses creature
+
+Ignored:
+  Beastrider Vanguard: wording is not supported
+```
+
+```
+Moggwarts
+
+Best mulligan rule: aggressive (keep hands by their lands, look for a combo piece in the first two)
+Plan on time: 10.9% (+/- 0.2%, 20000 games)
+
+Plan complete by turn:
+  turn 1: 0.0%
+  turn 2: 0.0%
+  turn 3: 0.6%
+  turn 4: 3.4%
+  turn 5: 12.6%
+  turn 6: 19.3%
+  turn 7: 26.0%
+  turn 8: 32.4%
+
+Main reasons of failure (share of all games):
+  24.7%  no card in hand: Skirk Prospector
+  20.7%  no card in hand: Putrid Goblin
+  17.8%  no card in hand: First Day of Class
+  9.7%  the mana was spent elsewhere
+  8.2%  no card in hand: Makeshift Munitions or Dark-Dweller Oracle
+
+Simplified:
+  Rakdos Carnarium: makes more than one mana, counted as one
+
+Ignored:
+  Eviscerator's Insight: wording is not supported
+  Fanatical Offering: wording is not supported
+  Stormshriek Feral // Flush Out: wording is not supported
+  Toxin Analysis: wording is not supported
+  Unearth: wording is not supported
+```
+
+The numbers are lower bounds. Walls ignores Quirion Ranger, the mana of Wall of
+Roots and Shire Scarecrow and the discount of Sunscape Familiar. Moggwarts
+ignores Unearth, the additional-cost draw spells and the mana of Skirk
+Prospector.
+
+## Speed
+
+On one core (Windows 11, Python 3.12) both example decks run at about 5,000
+games per second with the moderate rule. The target is 3,000.
